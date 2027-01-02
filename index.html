@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>ボード</title>
+<style>body{margin:0;background:#fff;color:#10131c;font:18px/1.7 "Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif}form{max-width:380px;margin:12vh auto;padding:0 24px}h1{font-size:24px;margin:0 0 16px}
+input[type=text],input[type=password]{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:4px 0 8px}label.c{display:flex;gap:8px;align-items:center;font-size:16px;min-height:44px}.c input{width:20px;height:20px;margin:0}
+button{font:inherit;width:100%;padding:12px;margin-top:8px;border:0;border-radius:6px;background:#1240e0;color:#fff;cursor:pointer}button:disabled{opacity:.6}#m{color:#a3211b;font-weight:700;min-height:1.7em;margin:12px 0 0}:focus-visible{outline:3px solid #10131c;outline-offset:2px}</style></head><body>
+<form id="f"><h1>合言葉を入れてください</h1><label for="p">合言葉</label><input id="p" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+<label class="c"><input id="s" type="checkbox">合言葉を表示する</label><label class="c"><input id="k" type="checkbox">この端末では次から入力しない</label>
+<button id="b">見る</button><p id="m" role="alert"></p></form>
+<script>{
+const $=i=>document.getElementById(i),KEY='board-pass:'+location.pathname;
+const store={get(){try{return localStorage.getItem(KEY)}catch{return null}},set(v){try{v?localStorage.setItem(KEY,v):localStorage.removeItem(KEY)}catch{}}};
+// 全角・大文字・ハイフンや空白の有無をそろえる（publish_pages.py の clean と同じ）
+const clean=s=>s.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g,''),bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt());
+const open=async pass=>{let d;
+try{const r=await fetch('board.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;d=await r.json()}catch{throw Error('ボードを読み込めません。通信を確かめて、もう一度お試しください。')}
+if(!globalThis.crypto?.subtle)throw Error('このブラウザでは開けません。Chrome か Safari で開いてください。');
+const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:bytes(d.salt),iterations:d.iterations},raw,{name:'AES-GCM',length:256},false,['decrypt']);
+try{return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(d.iv)},key,bytes(d.data)))}catch{const e=Error('合言葉が違います。');e.wrong=true;throw e}};
+const run=async(pass,keep)=>{$('b').disabled=true;$('m').textContent='';$('b').textContent='開いています…';
+try{const html=await open(pass);if(keep)store.set(pass);document.open();document.write(html);document.close()}
+catch(e){if(e.wrong)store.set('');$('m').textContent=e.message;$('b').disabled=false;$('b').textContent='見る';$('p').focus()}};
+$('s').onchange=()=>{$('p').type=$('s').checked?'text':'password'};
+$('f').onsubmit=e=>{e.preventDefault();run(clean($('p').value),$('k').checked)};
+const old=store.get();if(old)run(old,true);
+}</script></body></html>
